@@ -8,6 +8,7 @@ from openai import APIError
 from rich.console import Console
 from rich.markdown import Markdown
 
+from mytool.commands.coder import code
 from mytool.commands.explain import explain
 from mytool.commands.how import how
 from mytool.commands.init import init, reinit
@@ -213,6 +214,32 @@ def build_parser() -> tuple[MytoolParser, dict[str, MytoolParser]]:
         action="store_true",
         help="使用简单命名模式",
     )
+
+    code_parser = add_command(
+        sub_parser,
+        "code",
+        help="根据功能描述，提供专业的代码实现方案",
+        description=(
+            "根据用户描述的功能需求，提供地道、专业的代码实现方案，并深入解释实现背后的逻辑。"
+        ),
+        epilog=(
+            "示例:\n"
+            '  mytool code "一个用于解析 JSON 配置文件的 Python 模块"\n'
+            '  mytool code "一个用于处理用户认证的 Node.js 中间件"\n'
+            '  mytool code "一个用于生成 HTML 报告的 Java 类"\n'
+        ),
+    )
+    code_parser.set_defaults(func=code)
+    code_parser.add_argument(
+        "question",
+        help="描述功能需求的文本，含空格时记得加引号",
+    )
+    code_parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="默认为遗忘模式，使用该参数可切换为完全不知道模式",
+    )
+
     return parser, sub_parser.choices
 
 
@@ -261,6 +288,13 @@ def main() -> None:
             )
             return
 
+        if args.command == "code":
+            args.func(
+                args.question,
+                args.verbose,
+            )
+            return
+
         command_parser = commands[args.command]
 
         cmd = hook_fetch()
@@ -285,12 +319,6 @@ def main() -> None:
         elif args.command == "trans":
             result = args.func(cmd, text, refresh=args.refresh)
 
-        elif args.command == "sum":
-            result = args.func(text)
-
-        elif args.command == "find" or args.command == "ask":
-            result = args.func(text, args.question)
-
         elif args.command == "log":
             result = args.func(
                 text,
@@ -310,8 +338,12 @@ def main() -> None:
     if result is None:
         parser.exit(1, "error: 模型没有返回文本\n")
 
-    console = Console()
-    console.print(Markdown(result))
+    if(args.command in ("how", "explain", "log")):
+        console = Console()
+        console.print(result)
+        return
+    else:
+        print(result)
 
 
 if __name__ == "__main__":

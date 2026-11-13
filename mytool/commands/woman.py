@@ -1,6 +1,6 @@
 # mytool/commands/woman.py
 
-
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import subprocess
@@ -8,7 +8,10 @@ from pathlib import Path
 
 from openai.types.chat import ChatCompletionMessageParam
 
+
 from mytool.config import create_client
+from mytool.console import console
+from mytool.router import is_long_text, split_roff_text, split_frequency
 
 # 缓存路径
 CACHE_DIR = Path.home() / ".local" / "share" / "mytool" / "woman"
@@ -109,14 +112,14 @@ def choose_manual(manual_name: str, paths: list[Path]) -> Path:
         Path                => 对应手册路径
     """
 
-    print(f"命令 '{manual_name}' 有 {len(paths)} 条手册\n")
-    print("分别为: ")
+    console.print(f"命令 '{manual_name}' 有 {len(paths)} 条手册\n", style="bold yellow")
+    console.print("分别为: ", style="bold blue")
 
     # 显示格式例如 [1] printf(1)  /usr/share/man/man1/printf.1
     for index, path in enumerate(paths, 1):
         file_name = path.name.removesuffix(".gz")
         name, _, sec = file_name.rpartition(".")
-        print(f"    [{index}] {name}({sec})  {path}")
+        console.print(f"    [{index}] {name}({sec})  {path}", style="bold green")
 
     print()
 
@@ -196,7 +199,25 @@ def build_translation(source: str, cached: Path) -> None:
         source: str     => 译文原文
         cached: Path    => 缓存路径
     """
-    translated = WomanClient().chat(source)
+    # 如果原文过长，需要先切分
+    if is_long_text(source):
+        frequency = split_frequency(source)
+        chunks = split_roff_text(source)
+
+        def translate_chunk(chunk: str) -> str:
+            return WomanClient().chat(chunk)
+
+        with ThreadPoolExecutor(max_workers=frequency) as executor:
+            translated_chunks = list(executor.map(translate_chunk, chunks))
+
+        # 模型可能省略块尾换行；补齐后再拼接，避免 .RS 与 .P 粘成 .RS.P。
+        # 已有换行（包括空行）保持不变。
+        translated = "".join(
+            chunk if chunk.endswith("\n") else chunk + "\n"
+            for chunk in translated_chunks
+        )
+    else:
+        translated = WomanClient().chat(source)
 
     cached.parent.mkdir(parents=True, exist_ok=True)
     tmp = cached.with_name(cached.name + ".tmp")
@@ -245,12 +266,12 @@ def woman(
 
     if refresh or not cached.exists():
         if refresh:
-            print("已选择强制重新翻译 正在重新翻译")
+            console.print("已选择强制重新翻译 正在重新翻译", style="bold red")
         else:
-            print("未检测到缓存 正在翻译")
+            console.print("未检测到缓存 正在翻译", style="bold blue")
 
         build_translation(source, cached)
     else:
-        print(f"缓存命中: {cached}")
+        console.print(f"缓存命中: {cached}", style="bold green")
 
     subprocess.run(["man", str(cached)], check=False)
