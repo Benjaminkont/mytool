@@ -102,7 +102,10 @@ def config(item: str | None, value: str | None) -> None:
         # 只记录 trans 今后读写哪个数据库；不迁移旧译文，也不改 woman 的手册文件。
         save_settings({"MYTOOL_CACHE": value})
         if value == "remote":
-            print("远端连接由 PostgreSQL 环境变量（如 PGHOST、PGDATABASE、PGUSER）配置；未测试连接。")
+            if values.get("MYTOOL_CACHE_SSH_HOST"):
+                print("远端缓存将使用已保存的 SSH 隧道和 PostgreSQL 配置。")
+            else:
+                print("远端连接读取 PostgreSQL 环境变量。也可以运行 mytool init -a 进行交互配置。")
     else:
         raise RuntimeError(f"未知设置：{item}")
     print("设置已保存。")

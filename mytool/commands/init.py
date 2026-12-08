@@ -1,5 +1,6 @@
 import os
 import shlex
+import sys
 from pathlib import Path
 
 from mytool.cache import clear_cache, init_db
@@ -56,6 +57,33 @@ def init():
     init_db()
     print("翻译数据库已准备好")
     _init_zsh_hook(env_path.parent)
+
+
+def confirm(prompt: str) -> bool:
+    while True:
+        answer = input(f"{prompt} [y/N] ").strip().lower()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("", "n", "no"):
+            return False
+        print("请输入 y 或 n。")
+
+
+def init_command(advanced: bool = False) -> None:
+    interactive = sys.stdin.isatty()
+    if advanced and not interactive:
+        raise RuntimeError("mytool init -a 需要在交互式终端中运行")
+    init()
+    if interactive:
+        try:
+            if advanced or confirm("是否需要配置更多选项？"):
+                try:
+                    from mytool.commands.remote_init import configure_remote_cache
+                except ImportError as error:
+                    raise RuntimeError("远端缓存需要 psycopg 驱动") from error
+                configure_remote_cache()
+        except (EOFError, KeyboardInterrupt):
+            raise RuntimeError("已取消高级初始化") from None
 
 
 def reinit():

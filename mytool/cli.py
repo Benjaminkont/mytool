@@ -11,7 +11,7 @@ from mytool.commands.coder import code
 from mytool.commands.config import ITEMS, config
 from mytool.commands.explain import explain
 from mytool.commands.how import how
-from mytool.commands.init import init, reinit
+from mytool.commands.init import init_command, reinit
 from mytool.commands.log import log
 from mytool.commands.namer import name
 from mytool.commands.read import read
@@ -81,12 +81,13 @@ def build_parser() -> tuple[MytoolParser, dict[str, MytoolParser]]:
         "init",
         help="创建配置文件、翻译数据库并安装 Zsh 钩子",
         description=(
-            "在 ~/.config/mytool/ 下创建 .env 配置模板和翻译数据库，"
-            "并在 ~/.zshrc 中加入钩子。已存在的配置不会被覆盖。"
+            "创建配置模板和本地翻译数据库，安装 Zsh 钩子。"
+            "在交互终端中可以继续配置远端缓存。"
         ),
-        epilog="示例:\n  mytool init",
+        epilog="示例:\n  mytool init\n  mytool init -a",
     )
-    init_parser.set_defaults(func=init)
+    init_parser.add_argument("-a", "--advanced", action="store_true", help="直接进入远端缓存向导")
+    init_parser.set_defaults(func=init_command)
 
     reinit_parser = add_command(
         sub_parser,
@@ -306,7 +307,11 @@ def main() -> None:
             args.func(args.item, args.cache_flag or args.value)
             return
 
-        if args.command == "init" or args.command == "reinit":
+        if args.command == "init":
+            args.func(advanced=args.advanced)
+            return
+
+        if args.command == "reinit":
             args.func()
             return
 

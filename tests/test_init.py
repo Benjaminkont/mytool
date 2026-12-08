@@ -83,6 +83,42 @@ class InitializationTests(unittest.TestCase):
         self.assertTrue((zsh_dir / ".zshrc").is_file())
         self.assertFalse((self.home / ".zshrc").exists())
 
+    def test_interactive_init_asks_before_opening_the_wizard(self):
+        with (
+            patch.object(init_commands.sys.stdin, "isatty", return_value=True),
+            patch("builtins.input", side_effect=["wrong", "n", "y"]) as prompt,
+            patch("mytool.commands.remote_init.configure_remote_cache") as wizard,
+        ):
+            init_commands.init_command()
+            wizard.assert_not_called()
+            init_commands.init_command()
+            wizard.assert_called_once()
+        self.assertIn("是否需要配置更多选项？", prompt.call_args.args[0])
+        self.assertTrue(self.db_path.exists())
+
+    def test_advanced_flag_enters_wizard_after_basic_init(self):
+        from mytool.cli import build_parser
+
+        parser, _ = build_parser()
+        args = parser.parse_args(["init", "-a"])
+        with (
+            patch.object(init_commands.sys.stdin, "isatty", return_value=True),
+            patch("builtins.input") as prompt,
+            patch("mytool.commands.remote_init.configure_remote_cache") as wizard,
+        ):
+            args.func(advanced=args.advanced)
+        self.assertTrue(self.db_path.exists())
+        wizard.assert_called_once()
+        prompt.assert_not_called()
+
+    def test_noninteractive_init_does_not_prompt(self):
+        with patch.object(init_commands.sys.stdin, "isatty", return_value=False), patch("builtins.input") as prompt:
+            init_commands.init_command()
+            with self.assertRaisesRegex(RuntimeError, "交互式终端"):
+                init_commands.init_command(advanced=True)
+        self.assertTrue(self.db_path.exists())
+        prompt.assert_not_called()
+
     def test_reinit_preserves_existing_config(self):
         self.prepare_existing_state()
         original_config = self.env_path.read_bytes()

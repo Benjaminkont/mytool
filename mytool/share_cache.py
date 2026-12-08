@@ -1,22 +1,35 @@
+import sys
+
 import psycopg
+
+from mytool.cache_tunnel import CacheTunnel
+from mytool.config import settings
+
+CREATE_TRANSLATIONS_TABLE = """
+    CREATE TABLE IF NOT EXISTS translations (
+        command TEXT PRIMARY KEY,
+        original_text TEXT NOT NULL,
+        translated_text TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
+    )
+"""
 
 
 def _connect():
-    """打开 PostgreSQL 连接；连接参数由环境变量提供。"""
+    """打开 PostgreSQL 连接。手动配置仍由 PostgreSQL 驱动读取。"""
+    values = settings()
+    if values.get("MYTOOL_CACHE_SSH_HOST"):
+        tunnel = CacheTunnel.from_settings(values)
+        parameters = tunnel.connection_parameters(values)
+        tunnel.ensure_open(interactive=sys.stderr.isatty())
+        return psycopg.connect(connect_timeout=5, **parameters)
     return psycopg.connect(connect_timeout=5)
 
 def init_db() -> None:
     """初始化远端翻译缓存表。"""
     try:
         with _connect() as db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS translations (
-                    command TEXT PRIMARY KEY,
-                    original_text TEXT NOT NULL,
-                    translated_text TEXT NOT NULL,
-                    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
-                )
-            """)
+            db.execute(CREATE_TRANSLATIONS_TABLE)
     except psycopg.Error as error:
         raise RuntimeError(f"无法初始化共享翻译缓存：{error}") from error
 
