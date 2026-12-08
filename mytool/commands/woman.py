@@ -1,17 +1,16 @@
 # mytool/commands/woman.py
 
-from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from openai.types.chat import ChatCompletionMessageParam
 
-
-from mytool.config import create_client
+from mytool.config import create_client, model_options
 from mytool.console import console
-from mytool.router import is_long_text, split_roff_text, split_frequency
+from mytool.router import is_long_text, split_frequency, split_roff_text
 
 # 缓存路径
 CACHE_DIR = Path.home() / ".local" / "share" / "mytool" / "woman"
@@ -56,8 +55,7 @@ class WomanClient:
     def chat(self, help: str) -> str:
         self.messages.append({"role": "user", "content": help})
         response = self.client.chat.completions.create(
-            # model="local-qwen",
-            model="deepseek-flash",
+            **model_options(manual=True),
             messages=self.messages,
             stream=False,
         )

@@ -3,6 +3,7 @@ import shlex
 from pathlib import Path
 
 from mytool.cache import clear_cache, init_db
+from mytool.config import config_path, ensure_env_file
 
 HOOK_SCRIPT = """autoload -Uz add-zsh-hook
 
@@ -45,25 +46,16 @@ def _init_zsh_hook(config_dir: Path) -> None:
 
 
 def init():
-    HOME = Path.home()
-    config_dir = HOME / ".config" / "mytool"
-    config_dir.mkdir(parents=True, exist_ok=True)
-
-    env_path = config_dir / ".env"
-
-    try:
-        with env_path.open("x", encoding="utf-8") as f:
-            env_path.chmod(0o600)
-            f.write("DEEPSEEK_API_KEY=\nBASE_URL=https://api.deepseek.com\n")
-    except FileExistsError:
-        print(f"配置文件已存在:{env_path}")
+    env_path = config_path()
+    if ensure_env_file():
+        print(f"配置文件已创建：{env_path}。请运行 mytool config api 设置密钥。")
     else:
-        print(f"配置文件已创建。请填写 API_key:{env_path}")
+        print(f"配置文件已存在：{env_path}")
 
     # 初始化数据库
     init_db()
     print("翻译数据库已准备好")
-    _init_zsh_hook(config_dir)
+    _init_zsh_hook(env_path.parent)
 
 
 def reinit():

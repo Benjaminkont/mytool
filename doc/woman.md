@@ -79,8 +79,7 @@ def woman(
     section: str | None = None,
     refresh: bool = False,
     original: bool = False,
-) -> None:
-    ...
+) -> None: ...
 ```
 
 该函数负责组织完整阅读流程，正常结束不返回待打印的译文字符串。

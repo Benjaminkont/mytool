@@ -4,7 +4,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-
 woman_commands = importlib.import_module("mytool.commands.woman")
 
 

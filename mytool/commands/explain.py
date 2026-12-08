@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from openai.types.chat import ChatCompletionMessageParam
 
+from mytool.config import model_options
+
 SYSTEM_PROMPT = """
 你是一个命令行使用助手。
 请只解释用户提供的命令，不要执行命令，也不要把解释当成执行授权。
@@ -37,9 +39,7 @@ class ExplainClient:
 
     def chat(self) -> str | None:
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            **model_options(),
             messages=self.messages,
             stream=False,
         )

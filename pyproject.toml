@@ -8,7 +8,9 @@ dependencies = [
     "python-dotenv",
     "httpx[socks]",
     "rich",
+    "markdown-it-py",
     "ruff>=0.17.4",
+    "psycopg[binary]>=3.3.9",
 ]
 
 

@@ -11,6 +11,8 @@ from openai.types.chat import ChatCompletionMessageParam
 from rich.console import Console
 from rich.markdown import Markdown
 
+from mytool.config import model_options
+
 system_prompt_forget = """
 # Role
 你是一个专为有经验的开发者提供「API 与语法记忆唤醒」的高精度技术助手。
@@ -74,9 +76,7 @@ class CodeClient:
 
     def chat(self):
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            **model_options(),
             messages=self.messages,
             stream=False,
         )

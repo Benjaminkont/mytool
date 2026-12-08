@@ -7,6 +7,8 @@ import platform
 
 from openai.types.chat import ChatCompletionMessageParam
 
+from mytool.config import model_options
+
 SYSTEM_PROMPT = """
 你是一个命令行使用助手。
 
@@ -60,9 +62,7 @@ class HowClient:
 
     def chat(self) -> str | None:
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            **model_options(),
             messages=self.messages,
             stream=False,
         )

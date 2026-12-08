@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
+
 from openai.types.chat import ChatCompletionMessageParam
 
-from mytool.cache import lookup, save
+from mytool import cache as sqlite_cache
+from mytool.config import cache_mode, model_options, settings
 from mytool.console import console
 
 system_prompt = "给我翻译成中文"
@@ -30,9 +33,7 @@ class TransClient:
 
     def chat(self):
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            **model_options(),
             messages=self.messages,
             stream=False,
         )
@@ -41,9 +42,18 @@ class TransClient:
         return answer
 
 
-def translate(cmd: str, text: str, refresh: bool = False) -> str | None:
+def translate(cmd: str | None, text: str, refresh: bool = False) -> str | None:
+    if cache_mode(settings()) == "remote":
+        try:
+            from mytool import share_cache as cache
+        except ImportError as exc:
+            raise RuntimeError("PostgreSQL 缓存需要 psycopg 驱动") from exc
+    else:
+        cache = sqlite_cache
+
+    key = cmd or "text:" + sha256(text.encode()).hexdigest()
     if not refresh:
-        cached = lookup(cmd, text)
+        cached = cache.lookup(key, text)
         if cached is not None:
             console.print("缓存命中成功", style="bold green")
             return cached
@@ -51,7 +61,7 @@ def translate(cmd: str, text: str, refresh: bool = False) -> str | None:
     console.print("缓存命中失败，翻译中", style="bold white on red")
     answer = TransClient(text).chat()
     if answer is not None:
-        save(cmd, text, answer)
+        cache.save(key, text, answer)
     return answer
 
 

@@ -8,6 +8,8 @@ from openai.types.chat import ChatCompletionMessageParam
 from rich.console import Console
 from rich.markdown import Markdown
 
+from mytool.config import model_options
+
 system_prompt_simple = """
 # Role
 你是一个轻量的编程学习命名助手。我正在跟教程学语法、试特性或写小 Demo，请帮我给练习文件起地道、好检索的英文名，并简短解释用词。
@@ -77,9 +79,7 @@ class NameClient:
 
     def chat(self):
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            **model_options(),
             messages=self.messages,
             stream=False,
         )

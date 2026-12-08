@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from openai.types.chat import ChatCompletionMessageParam
 
+from mytool.config import model_options
 from mytool.log_parser.parser import LogAnalysis, analyze_log
 
 SYSTEM_PROMPT = """
@@ -47,9 +48,7 @@ class LogClient:
 
     def chat(self) -> str | None:
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            **model_options(),
             messages=self.messages,
             stream=False,
         )

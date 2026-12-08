@@ -6,14 +6,15 @@ from typing import NoReturn
 
 from openai import APIError
 from rich.console import Console
-from rich.markdown import Markdown
 
 from mytool.commands.coder import code
+from mytool.commands.config import ITEMS, config
 from mytool.commands.explain import explain
 from mytool.commands.how import how
 from mytool.commands.init import init, reinit
 from mytool.commands.log import log
 from mytool.commands.namer import name
+from mytool.commands.read import read
 from mytool.commands.trans import translate
 from mytool.commands.woman import woman
 from mytool.hook import hook_fetch
@@ -240,6 +241,34 @@ def build_parser() -> tuple[MytoolParser, dict[str, MytoolParser]]:
         help="默认为遗忘模式，使用该参数可切换为完全不知道模式",
     )
 
+    read_parser = add_command(
+        sub_parser, "read", help="阅读 Markdown 文档",
+        description="在终端排版 Markdown；需要图形时用浏览器预览。",
+        epilog="示例：mytool read README.md --browser",
+    )
+    read_parser.add_argument("filename", metavar="文件", help="UTF-8 Markdown 文件路径")
+    read_parser.add_argument("--browser", action="store_true", help="浏览器预览本地 SVG 和 Mermaid 图")
+    read_parser.set_defaults(func=read)
+
+    config_parser = add_command(
+        sub_parser,
+        "config",
+        help="查看或修改 mytool 设置",
+        description="使用 show 或省略参数来查看当前设置。使用位置参数选择设置和取值。",
+        epilog="示例：\n  mytool config show\n  mytool config model ls\n  mytool config show <模型名>\n"
+               "  mytool config model <模型名>\n  mytool config effort default\n"
+               "  mytool config api\n  mytool config base <地址>\n"
+               "  mytool config cache [--local | --remote]  # 不带选项查看当前值，仅影响 trans",
+    )
+    config_parser.add_argument("item", nargs="?", choices=ITEMS, help="设置名或操作名")
+    config_parser.add_argument("value", nargs="?", help="设置值或模型名")
+    cache_flags = config_parser.add_mutually_exclusive_group()
+    cache_flags.add_argument("--local", dest="cache_flag", action="store_const", const="local",
+                             help="config cache：使用本地 SQLite（默认）")
+    cache_flags.add_argument("--remote", dest="cache_flag", action="store_const", const="remote",
+                             help="config cache：使用远端 PostgreSQL")
+    config_parser.set_defaults(func=config)
+
     return parser, sub_parser.choices
 
 
@@ -267,6 +296,16 @@ def main() -> None:
     result: str | None = None
 
     try:
+        if args.command == "read":
+            args.func(args.filename, browser=args.browser)
+            return
+
+        if args.command == "config":
+            if args.cache_flag and (args.item != "cache" or args.value is not None):
+                commands["config"].error("--local / --remote 仅用于 config cache，不能同时指定位置值")
+            args.func(args.item, args.cache_flag or args.value)
+            return
+
         if args.command == "init" or args.command == "reinit":
             args.func()
             return
