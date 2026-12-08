@@ -59,12 +59,15 @@ def init():
     _init_zsh_hook(env_path.parent)
 
 
-def confirm(prompt: str) -> bool:
+def confirm(prompt: str, *, default: bool = False) -> bool:
+    choices = "[Y/n]" if default else "[y/N]"
     while True:
-        answer = input(f"{prompt} [y/N] ").strip().lower()
+        answer = input(f"{prompt} {choices} ").strip().lower()
+        if not answer:
+            return default
         if answer in ("y", "yes"):
             return True
-        if answer in ("", "n", "no"):
+        if answer in ("n", "no"):
             return False
         print("请输入 y 或 n。")
 

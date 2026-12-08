@@ -6,10 +6,12 @@ import re
 import shlex
 import socket
 import subprocess
+from dataclasses import replace
 
 import psycopg
 
-from mytool.cache_tunnel import CacheTunnel
+from mytool.cache_keys import cache_identity, generate_cache_identity
+from mytool.cache_tunnel import CacheTunnel, SSHAuthenticationError
 from mytool.commands.init import confirm
 from mytool.config import save_settings, settings
 from mytool.share_cache import CREATE_TRANSLATIONS_TABLE
@@ -40,6 +42,41 @@ def _ssh_defaults(host: str) -> dict[str, str]:
     except (OSError, subprocess.CalledProcessError) as error:
         raise RuntimeError("无法读取 SSH 配置，请检查主机名或 ~/.ssh/config") from error
     return dict(line.split(maxsplit=1) for line in result.stdout.splitlines() if line.startswith(("user ", "port ")))
+
+
+def _prepare_ssh(tunnel: CacheTunnel, *, create_user: bool) -> CacheTunnel:
+    try:
+        tunnel.ensure_open(interactive=True, public_key_only=True)
+        return tunnel
+    except SSHAuthenticationError:
+        pass
+
+    saved = cache_identity(tunnel)
+    if saved.is_file() and str(saved) != tunnel.identity_file:
+        candidate = replace(tunnel, identity_file=str(saved))
+        try:
+            candidate.ensure_open(interactive=True, public_key_only=True)
+            return candidate
+        except SSHAuthenticationError:
+            pass
+
+    if not confirm("当前密钥未获授权。是否使用专用 SSH 密钥？", default=True):
+        tunnel.ensure_open(interactive=True)
+        return tunnel
+
+    identity, public_key = generate_cache_identity(tunnel)
+    tunnel = replace(tunnel, identity_file=str(identity))
+    print(f"请用已有管理权限的终端，把下一行公钥追加到 {tunnel.user}@{tunnel.host} 的 ~/.ssh/authorized_keys。")
+    if create_user:
+        print("你选择了创建数据库账号，请为这把公钥保留执行远端 sudo 命令所需的 SSH 权限。")
+    print(public_key)
+    while confirm("公钥已授权，重试 SSH 连接？", default=True):
+        try:
+            tunnel.ensure_open(interactive=True, public_key_only=True)
+            return tunnel
+        except SSHAuthenticationError:
+            print("服务器尚未接受公钥，请核对添加到的 SSH 用户和公钥内容。")
+    raise RuntimeError("已取消 SSH 配置。再运行向导时可以复用刚才生成的密钥。")
 
 
 def _create_database_user(tunnel: CacheTunnel, database: str, user: str) -> None:
@@ -114,11 +151,17 @@ def configure_remote_cache() -> None:
         "数据库账号", existing.get("MYTOOL_CACHE_DB_USER", f"mytool_{machine}"), r"[a-z_][a-z0-9_]{0,62}",
         "请输入由小写字母、数字和下划线组成的账号，开头须为字母或下划线。",
     )
+    same_ssh_account = (
+        same_host
+        and ssh_user == existing.get("MYTOOL_CACHE_SSH_USER")
+        and ssh_port == existing.get("MYTOOL_CACHE_SSH_PORT")
+    )
     values = {
         "MYTOOL_CACHE": "remote",
         "MYTOOL_CACHE_SSH_HOST": host,
         "MYTOOL_CACHE_SSH_USER": ssh_user,
         "MYTOOL_CACHE_SSH_PORT": ssh_port,
+        "MYTOOL_CACHE_SSH_KEY": existing.get("MYTOOL_CACHE_SSH_KEY", "") if same_ssh_account else "",
         "MYTOOL_CACHE_LOCAL_PORT": local_port,
         "MYTOOL_CACHE_DB_PORT": database_port,
         "MYTOOL_CACHE_DB_NAME": database,
@@ -133,7 +176,8 @@ def configure_remote_cache() -> None:
     create_user = confirm(
         f"在 {ssh_user}@{host} 上为 {database} 创建账号 {user} 并授予缓存读写权限？选择 n 可使用已有账号。",
     )
-    tunnel.ensure_open(interactive=True)
+    tunnel = _prepare_ssh(tunnel, create_user=create_user)
+    values["MYTOOL_CACHE_SSH_KEY"] = tunnel.identity_file
     if create_user:
         print("请按远端提示输入 sudo 密码（如需），并设置新数据库密码。", flush=True)
         _create_database_user(tunnel, database, user)
